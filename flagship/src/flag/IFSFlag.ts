@@ -8,6 +8,15 @@ import { IFSFlagMetadata } from '../types';
  */
 export interface IFSFlag {
     /**
+     * Returns the value of a specific variable within a JSON object flag (Wingify feature).
+     * @param variableKey The specific key of the variable to extract.
+     * @param defaultValue The default value if the key does not exist.
+     * @param visitorExposed Specifies whether to report the flag exposure. Default is true.
+     * @returns The value of the specific variable, or the default value.
+     */
+    getValue<T>(variableKey: string, defaultValue: T, visitorExposed?: boolean): (T extends null ? unknown : T);
+    
+    /**
      * Returns the value of the flag.
      * If the flag exists and the type of the default value matches the flag type value.
      * It can expose the flag if needed.

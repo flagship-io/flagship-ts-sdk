@@ -18,11 +18,20 @@ export class FSFlag implements IFSFlag {
     this._visitor = visitor;
   }
 
+  private getFlagsMap() {
+    if (!this._visitor) return undefined;
+    // Wingify-priority: if the key exists in wingifyFlagsData, use it; otherwise fall back to AB Tasty
+    return this._visitor.wingifyFlagsData.has(this._key)
+      ? this._visitor.wingifyFlagsData
+      : this._visitor.flagsData;
+  }
+
   exists():boolean {
     if (!this._visitor) {
       return false;
     }
-    const flagDTO = this._visitor?.flagsData.get(this._key);
+    const flagsMap = this.getFlagsMap();
+    const flagDTO = flagsMap?.get(this._key);
     const forcedFlagDTO = forceVariation({
       flagDTO,
       config: this._visitor.config,
@@ -39,7 +48,8 @@ export class FSFlag implements IFSFlag {
       return FSFlagMetadata.Empty();
     }
 
-    const flagDTO = this._visitor.flagsData.get(this._key);
+    const flagsMap = this.getFlagsMap();
+    const flagDTO = flagsMap?.get(this._key);
     const forcedFlagDTO = forceVariation({
       flagDTO,
       config: this._visitor.config,
@@ -57,7 +67,8 @@ export class FSFlag implements IFSFlag {
       return;
     }
 
-    const flagDTO = this._visitor.flagsData.get(this._key);
+    const flagsMap = this.getFlagsMap();
+    const flagDTO = flagsMap?.get(this._key);
     const forcedFlagDTO = forceVariation({
       flagDTO,
       config: this._visitor.config,
@@ -72,7 +83,26 @@ export class FSFlag implements IFSFlag {
     });
   }
 
-  getValue <T>(defaultValue:T, visitorExposed = true) : T extends null ? unknown : T {
+  getValue<T>(arg1: string | T, arg2?: boolean | T, arg3: boolean = true): T extends null ? unknown : T {
+    let variableKey: string | undefined;
+    let defaultValue: T;
+    let visitorExposed = true;
+
+    // Check if it's the overloaded Wingify-style signature: getValue(variableKey, defaultValue, visitorExposed?)
+    if (typeof arg1 === 'string' && arguments.length >= 2 && typeof arg2 !== 'boolean') {
+      variableKey = arg1;
+      defaultValue = arg2 as T;
+      if (typeof arg3 === 'boolean') {
+        visitorExposed = arg3;
+      }
+    } else {
+      // Standard AB Tasty signature: getValue(defaultValue, visitorExposed?)
+      defaultValue = arg1 as T;
+      if (typeof arg2 === 'boolean') {
+        visitorExposed = arg2;
+      }
+    }
+
     this._defaultValue = defaultValue;
     this.hasGetValueBeenCalled = true;
 
@@ -80,7 +110,8 @@ export class FSFlag implements IFSFlag {
       return defaultValue as T extends null ? unknown : T;
     }
 
-    const flagDTO = this._visitor.flagsData.get(this._key);
+    const flagsMap = this.getFlagsMap();
+    const flagDTO = flagsMap?.get(this._key);
     const forcedFlagDTO = forceVariation({
       flagDTO,
       config: this._visitor.config,
@@ -91,12 +122,34 @@ export class FSFlag implements IFSFlag {
 
     this._visitor.sendExposedVariation(flag);
 
-    return this._visitor.getFlagValue({
+    // If the underlying flag is a Wingify Feature Object, we must pass null as the defaultValue to
+    // DefaultStrategy to bypass the `hasSameType` strict check. Otherwise it compares the Feature Object
+    // against the variable's default value (e.g. string) and wrongly returns the default value.
+    const isFeatureObject = flag?.value !== null && typeof flag?.value === 'object' && !Array.isArray(flag?.value);
+
+    let resolvedValue = this._visitor.getFlagValue({
       key: this._key,
-      defaultValue,
+      defaultValue: isFeatureObject ? null : defaultValue,
       flag,
       visitorExposed
     });
+
+    // WINGIFY FEATURE RESOLUTION
+    // If the resolved value is a JSON object (a Wingify feature with nested variables)
+    if (resolvedValue !== null && typeof resolvedValue === 'object' && !Array.isArray(resolvedValue)) {
+      if (variableKey) {
+        // Method B Override: visitor.getFlag('checkoutFlow').getValue('cta_text', 'buy-now')
+        return (resolvedValue as any)[variableKey] ?? defaultValue;
+      } else if (arg1 === null && arguments.length === 1) {
+        // Method B First-value extraction: visitor.getFlag('checkoutFlow').getValue(null)
+        const values = Object.values(resolvedValue);
+        if (values.length > 0) {
+          return values[0] as any;
+        }
+      }
+    }
+
+    return resolvedValue as T extends null ? unknown : T;
   }
 
   get status(): FSFlagStatus {

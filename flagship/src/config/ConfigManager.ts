@@ -12,12 +12,15 @@ export interface IConfigManager {
 
   sharedActionTracking?: ISharedActionTracking;
 
+  wingifyDecisionManager?: IDecisionManager;
+
 }
 export class ConfigManager implements IConfigManager {
   private _config: IFlagshipConfig;
   private _decisionManager: IDecisionManager;
   private _trackingManager: ITrackingManager;
   private _sharedActionTracking?: ISharedActionTracking;
+  private _wingifyDecisionManager?: IDecisionManager;
 
   public constructor(
     config: IFlagshipConfig,
@@ -57,5 +60,13 @@ export class ConfigManager implements IConfigManager {
 
   get sharedActionTracking(): ISharedActionTracking | undefined {
     return this._sharedActionTracking;
+  }
+
+  get wingifyDecisionManager(): IDecisionManager | undefined {
+    return this._wingifyDecisionManager;
+  }
+
+  set wingifyDecisionManager(value: IDecisionManager | undefined) {
+    this._wingifyDecisionManager = value;
   }
 }

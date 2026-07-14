@@ -44,6 +44,9 @@ import { SharedActionTracking } from '../sharedFeature/SharedActionTracking';
 import { SdkApi } from '../sdkApi/v1/SdkApi';
 import { FlagshipGlobal, VisitorVariationState } from '../type.local.ts';
 import { launchQaAssistant as launchQaAssistantMobile } from '../qaAssistant/mobile/index.ts';
+import { WingifySdkManager } from '../wingify/WingifySdkManager';
+import { WingifyDecisionManager } from '../wingify/WingifyDecisionManager';
+import { IWingifyOptions } from '../wingify/IWingifyOptions';
 
 /**
  * The `Flagship` class represents the SDK. It facilitates the initialization process and creation of new visitors.
@@ -200,9 +203,24 @@ export class Flagship {
   private createManagers(
     httpClient: HttpClient,
     sdkConfig: IFlagshipConfig,
-    trackingManager: ITrackingManager
-  ): { sdkManager: ISdkManager; decisionManager: DecisionManager } {
+    trackingManager: ITrackingManager,
+    wingifyOptions?: IWingifyOptions
+  ): { sdkManager: ISdkManager; decisionManager: DecisionManager; wingifyDecisionManager?: DecisionManager; wingifySdkManager?: ISdkManager } {
     let sdkManager: ISdkManager;
+    let wingifySdkManager: ISdkManager | undefined;
+    let wingifyDecisionManager: DecisionManager | undefined;
+
+    if (wingifyOptions?.accountId && wingifyOptions?.sdkKey) {
+      wingifySdkManager = new WingifySdkManager(wingifyOptions, sdkConfig.logManager);
+      wingifyDecisionManager = new WingifyDecisionManager({
+          httpClient,
+          config: sdkConfig,
+          trackingManager,
+          flagshipInstanceId: this.instanceId,
+          sdkManager: wingifySdkManager as WingifySdkManager
+      });
+    }
+
     switch (sdkConfig.decisionMode) {
       case DecisionMode.BUCKETING:
         sdkManager = new BucketingSdkManager({
@@ -220,7 +238,9 @@ export class Flagship {
             sdkManager,
             trackingManager,
             flagshipInstanceId: this.instanceId
-          })
+          }),
+          wingifyDecisionManager,
+          wingifySdkManager
         };
       case DecisionMode.BUCKETING_EDGE:
         sdkManager = new EdgeSdkManager({
@@ -238,7 +258,9 @@ export class Flagship {
             sdkManager,
             trackingManager,
             flagshipInstanceId: this.instanceId
-          })
+          }),
+          wingifyDecisionManager,
+          wingifySdkManager
         };
       default:
         sdkManager = new ApiSdkManager({
@@ -254,7 +276,9 @@ export class Flagship {
             httpClient,
             config: sdkConfig,
             flagshipInstanceId: this.instanceId
-          })
+          }),
+          wingifyDecisionManager,
+          wingifySdkManager
         };
     }
   }
@@ -277,7 +301,7 @@ export class Flagship {
     }
   }
 
-  private async initializeSdk(sdkConfig: IFlagshipConfig): Promise<void> {
+  private async initializeSdk(sdkConfig: IFlagshipConfig, wingifyOptions?: IWingifyOptions): Promise<void> {
     this.setStatus(FSSdkStatus.SDK_INITIALIZING);
 
     this._sdkManager?.resetSdk();
@@ -294,7 +318,7 @@ export class Flagship {
     const trackingManager = this.configManager?.trackingManager || new TrackingManager(httpClient, sdkConfig,
       this.instanceId, sharedActionTracking);
 
-    const { sdkManager, decisionManager } = this.createManagers(httpClient, sdkConfig, trackingManager);
+    const { sdkManager, decisionManager, wingifyDecisionManager, wingifySdkManager } = this.createManagers(httpClient, sdkConfig, trackingManager, wingifyOptions);
 
     this._sdkManager = sdkManager;
 
@@ -302,8 +326,19 @@ export class Flagship {
     decisionManager.flagshipInstanceId = this.instanceId;
 
     this.configManager = new ConfigManager(sdkConfig, decisionManager, trackingManager, sharedActionTracking);
+    if (wingifyDecisionManager) {
+      this.configManager.wingifyDecisionManager = wingifyDecisionManager;
+    }
 
-    await this._sdkManager?.initSdk();
+    const initPromises: Promise<void>[] = [];
+    if (this._sdkManager) {
+      initPromises.push(this._sdkManager.initSdk());
+    }
+    if (wingifySdkManager) {
+      initPromises.push(wingifySdkManager.initSdk());
+    }
+    
+    await Promise.all(initPromises);
 
     this.setStatus(FSSdkStatus.SDK_INITIALIZED);
   }
@@ -317,7 +352,8 @@ export class Flagship {
   public static async start(
     envId: string,
     apiKey: string,
-    config?: IDecisionApiConfig | IBucketingConfig | IEdgeConfig
+    config?: IDecisionApiConfig | IBucketingConfig | IEdgeConfig,
+    wingifyOptions?: IWingifyOptions
   ): Promise<Flagship> {
     const flagship = this.getInstance();
 
@@ -351,7 +387,7 @@ export class Flagship {
       }
     }
 
-    await flagship.initializeSdk(localConfig);
+    await flagship.initializeSdk(localConfig, wingifyOptions);
 
     logInfo(
       localConfig,

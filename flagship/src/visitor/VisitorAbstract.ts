@@ -23,13 +23,16 @@ import { IEmotionAI } from '../emotionAI/IEmotionAI';
 import { IVisitorEvent } from '../emotionAI/hit/IVisitorEvent';
 import { IPageView } from '../emotionAI/hit/IPageView';
 import { type UsageHit } from '../hit/UsageHit';
+import { WingifyStrategy } from '../wingify/WingifyStrategy';
 
 export abstract class VisitorAbstract extends EventEmitter implements IVisitor {
   protected _visitorId!: string;
   protected _context!: Record<string, primitive>;
   protected _flags!: Map<string, FlagDTO>;
+  public wingifyFlagsData!: Map<string, FlagDTO>;
   protected _configManager!: IConfigManager;
   protected _campaigns!: CampaignDTO[];
+  public wingifyCampaigns!: CampaignDTO[];
   protected _hasConsented!: boolean;
   protected _anonymousId!: string | null;
   public deDuplicationCache!: Record<string, number>;
@@ -160,7 +163,10 @@ export abstract class VisitorAbstract extends EventEmitter implements IVisitor {
     this.deDuplicationCache = {};
     this._context = {};
     this._configManager = configManager;
-    this.campaigns = [];
+    this._campaigns = [];
+    this.wingifyCampaigns = [];
+    this._flags = new Map();
+    this.wingifyFlagsData = new Map();
     this._visitorProfileCache = visitorProfileCache;
   }
 
@@ -332,6 +338,9 @@ export abstract class VisitorAbstract extends EventEmitter implements IVisitor {
 
   protected setInitialFlags(flags?: SerializedFlagMetadata[], strategy?: StrategyAbstract): void {
     this._flags = new Map<string, FlagDTO>();
+    this.wingifyFlagsData = new Map<string, FlagDTO>();
+    this.campaigns = [];
+    this.wingifyCampaigns = [];
     if (!Array.isArray(flags)) {
       return;
     }

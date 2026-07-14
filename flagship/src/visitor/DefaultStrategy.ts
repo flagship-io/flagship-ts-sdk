@@ -708,6 +708,18 @@ export class DefaultStrategy extends StrategyAbstract {
         this.visitor.campaigns
       );
 
+      if (this.configManager.wingifyDecisionManager) {
+        try {
+          const wingifyCampaigns = await this.configManager.wingifyDecisionManager.getCampaignsAsync(this.visitor);
+          this.visitor.wingifyCampaigns = wingifyCampaigns || [];
+          this.visitor.wingifyFlagsData = this.extractFlags(this.visitor.wingifyCampaigns);
+        } catch (err) {
+          // Fallback gracefully if Wingify fetch fails
+          this.visitor.wingifyCampaigns = [];
+          this.visitor.wingifyFlagsData = new Map();
+        }
+      }
+
       this.cacheVisitor();
 
       this.visitor.emit(EMIT_READY, fetchCampaignError);
