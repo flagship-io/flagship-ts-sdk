@@ -7,9 +7,42 @@ export class WingifyContextMapper {
    * @returns An object compatible with Wingify's ContextModel.
    */
   public static mapContext(visitor: VisitorAbstract): Record<string, any> {
-    return {
+    const vwoContext: Record<string, any> = {
       id: visitor.visitorId,
       customVariables: { ...visitor.context }
     };
+
+    // 1. Map standard AB Tasty context properties to VWO Context properties
+    if (visitor.context?.userAgent) {
+      vwoContext.userAgent = String(visitor.context.userAgent);
+    }
+    if (visitor.context?.ipAddress) {
+      vwoContext.ipAddress = String(visitor.context.ipAddress);
+    }
+
+    // 2. Map VWO-specific properties from wingifyUserContext
+    if (visitor.wingifyUserContext) {
+      const {
+        bucketingSeed,
+        postSegmentationVariables,
+        variationTargetingVariables,
+        sessionId
+      } = visitor.wingifyUserContext;
+
+      if (bucketingSeed !== undefined) {
+        vwoContext.bucketingSeed = bucketingSeed;
+      }
+      if (postSegmentationVariables !== undefined) {
+        vwoContext.postSegmentationVariables = postSegmentationVariables;
+      }
+      if (variationTargetingVariables !== undefined) {
+        vwoContext.variationTargetingVariables = variationTargetingVariables;
+      }
+      if (sessionId !== undefined) {
+        vwoContext.sessionId = sessionId;
+      }
+    }
+
+    return vwoContext;
   }
 }

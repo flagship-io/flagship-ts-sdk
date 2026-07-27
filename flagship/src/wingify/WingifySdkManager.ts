@@ -50,7 +50,26 @@ export class WingifySdkManager implements ISdkManager {
       } catch (e) {
         console.error('[WingifySdkManager] Failed to extract feature keys:', e);
       }
-    } catch (error) {
+    } catch (error: any) {
+      console.error('[WingifySdkManager] Actual error from dynamic import:', error);
+      
+      // Detect if the error is specifically due to the optional peer dependency not being installed
+      const isMissingPackage =
+        error?.code === 'MODULE_NOT_FOUND' ||
+        error?.message?.includes('wingify-fme-node-sdk') ||
+        error?.message?.includes('Cannot find module');
+
+      if (isMissingPackage) {
+        throw new Error(
+          '[Flagship SDK] wingify-fme-node-sdk is not installed, but wingifyOptions were provided to Flagship.start().\n' +
+          'To enable the Wingify/VWO integration, run:\n' +
+          '  npm install wingify-fme-node-sdk\n' +
+          'or:\n' +
+          '  yarn add wingify-fme-node-sdk\n' +
+          'If you are not using Wingify, simply remove the wingifyOptions parameter from Flagship.start().'
+        );
+      }
+
       if (this.logManager) {
         this.logManager.error(
           `Error initializing Wingify SDK: ${error instanceof Error ? error.message : String(error)}`,

@@ -334,11 +334,26 @@ export class Flagship {
     if (this._sdkManager) {
       initPromises.push(this._sdkManager.initSdk());
     }
+
+    // Initialize Wingify SDK separately so that a missing optional peer dependency
+    // does not crash the entire AB Tasty SDK initialization.
     if (wingifySdkManager) {
-      initPromises.push(wingifySdkManager.initSdk());
+      try {
+        await wingifySdkManager.initSdk();
+      } catch (wingifyError: any) {
+        // Log a descriptive warning and disable Wingify gracefully.
+        // The AB Tasty SDK will continue to initialize and work normally.
+        sdkConfig.logManager?.warning(
+          `[Flagship SDK] Wingify integration is disabled.\n${wingifyError?.message ?? String(wingifyError)}`,
+          'WingifySdkManager'
+        );
+        // Remove the wingify decision manager so the SDK won't try to call VWO APIs
+        this.configManager.wingifyDecisionManager = undefined;
+      }
     }
-    
+
     await Promise.all(initPromises);
+
 
     this.setStatus(FSSdkStatus.SDK_INITIALIZED);
   }

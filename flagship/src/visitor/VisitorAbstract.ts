@@ -1,6 +1,6 @@
 import { PREDEFINED_CONTEXT_LOADED, PROCESS_NEW_VISITOR, VISITOR_CREATED, VISITOR_ID_FROM_AB_TASTY_TAG, VISITOR_ID_GENERATED, VISITOR_PROFILE_LOADED } from './../enum/FlagshipConstant';
 import { IConfigManager, IFlagshipConfig } from '../config/index';
-import { IHit, NewVisitor, primitive, VisitorCacheDTO, FlagDTO, IFSFlagMetadata, sdkInitialData, VisitorCacheStatus, FlagsStatus, SerializedFlagMetadata, CampaignDTO, VisitorVariations, EAIScore, VisitorProfile } from '../types';
+import { IHit, NewVisitor, primitive, VisitorCacheDTO, FlagDTO, IFSFlagMetadata, sdkInitialData, VisitorCacheStatus, FlagsStatus, SerializedFlagMetadata, CampaignDTO, VisitorVariations, EAIScore, VisitorProfile, IWingifyUserContext } from '../types';
 
 import { IVisitor } from './IVisitor';
 import { FSSdkStatus, SDK_INFO, VISITOR_ID_ERROR } from '../enum/index';
@@ -40,6 +40,7 @@ export abstract class VisitorAbstract extends EventEmitter implements IVisitor {
   public visitorCache?: VisitorCacheDTO;
   protected _exposedVariations!: Record<string, VisitorVariations>;
   protected _sendExposedVariationTimeoutId?: NodeJS.Timeout;
+  public wingifyUserContext?: IWingifyUserContext;
 
   private _instanceId!: string;
   private _traffic!: number;
@@ -238,9 +239,10 @@ export abstract class VisitorAbstract extends EventEmitter implements IVisitor {
     visitorProfileCache?: IVisitorProfileCache,
     visitorVariationState?: VisitorVariationState
   }) {
-    const { visitorId, context, isAuthenticated, hasConsented, initialFlagsData, initialCampaigns, onFlagsStatusChanged: onFetchFlagsStatusChanged } = param;
+    const { visitorId, context, isAuthenticated, hasConsented, initialFlagsData, initialCampaigns, onFlagsStatusChanged: onFetchFlagsStatusChanged, wingifyUserContext } = param;
     super();
     this._visitorVariationState = param.visitorVariationState || {};
+    this.wingifyUserContext = wingifyUserContext;
     this.initBaseProperties(param);
 
 

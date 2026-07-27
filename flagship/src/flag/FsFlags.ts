@@ -140,12 +140,26 @@ export class FSFlag implements IFSFlag {
       if (variableKey) {
         // Method B Override: visitor.getFlag('checkoutFlow').getValue('cta_text', 'buy-now')
         return (resolvedValue as any)[variableKey] ?? defaultValue;
-      } else if (arg1 === null && arguments.length === 1) {
-        // Method B First-value extraction: visitor.getFlag('checkoutFlow').getValue(null)
-        const values = Object.values(resolvedValue);
-        if (values.length > 0) {
-          return values[0] as any;
+      } else {
+        // Only 1 argument was passed (defaultValue), meaning no specific variableKey was requested.
+        const keys = Object.keys(resolvedValue);
+        
+        if (keys.length > 1) {
+          // If the feature has multiple variables, log a warning and return the fallback.
+          if (this._visitor?.config?.logManager) {
+            this._visitor.config.logManager.warning(
+              `Wingify feature '${this._key}' contains multiple variables (${keys.join(', ')}). Please specify a variable key using .getValue('variableKey', defaultValue). Returning default value instead.`,
+              'FSFlag.getValue'
+            );
+          }
+          return defaultValue as T extends null ? unknown : T;
+        } else if (keys.length === 1) {
+          // If it only has 1 variable, safely return it to ensure a frictionless experience.
+          return (resolvedValue as any)[keys[0]];
         }
+        
+        // If the Wingify object is completely empty, just return the default value.
+        return defaultValue as T extends null ? unknown : T;
       }
     }
 
