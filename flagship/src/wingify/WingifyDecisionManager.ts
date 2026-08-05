@@ -23,6 +23,10 @@ export class WingifyDecisionManager extends DecisionManager {
     this.sdkManager = param.sdkManager;
   }
 
+  public getSdkManager(): WingifySdkManager {
+    return this.sdkManager;
+  }
+
   public async getCampaignsAsync(visitor: VisitorAbstract): Promise<CampaignDTO[] | null> {
     const vwoClient = this.sdkManager.getVwoClient();
     if (!vwoClient) {

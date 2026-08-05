@@ -50,6 +50,9 @@ import { FSFetchStatus } from '../enum/FSFetchStatus';
 import { FSFetchReasons } from '../enum/FSFetchReasons';
 import { ActivateConstructorParam, GetFlagMetadataParam, GetFlagValueParam, VisitorExposedParam } from '../type.local';
 import { HitAbstract } from '../hit/HitAbstract';
+import { WingifyDecisionManager } from '../wingify/WingifyDecisionManager';
+import { WingifyHitMapper } from '../wingify/WingifyHitMapper';
+import { WingifySdkManager } from '../wingify/WingifySdkManager';
 import { Transaction } from '../hit/Transaction.ts';
 import { Item } from '../hit/Item.ts';
 import { Page } from '../hit/Page.ts';
@@ -241,10 +244,7 @@ export class DefaultStrategy extends StrategyAbstract {
   sendHit(hit: HitAbstract): Promise<void>
   sendHit(hit: IHit): Promise<void>
   async sendHit(hit: IHit | HitAbstract): Promise<void> {
-    if (!this.hasTrackingManager(PROCESS_SEND_HIT)) {
-      return;
-    }
-    await this.prepareAndSendHit(hit);
+    await this.routeAndSendHit(hit);
   }
 
   sendHits(hits: HitAbstract[]): Promise<void>
@@ -254,8 +254,33 @@ export class DefaultStrategy extends StrategyAbstract {
       return;
     }
     for (const hit of hits) {
-      await this.prepareAndSendHit(hit);
+      await this.routeAndSendHit(hit);
     }
+  }
+
+  private async routeAndSendHit(hit: IHit | HitAbstract): Promise<void> {
+    if (!this.hasTrackingManager(PROCESS_SEND_HIT)) {
+      return;
+    }
+
+    const wingifySdkManager = this.getWingifySdkManager();
+    if (wingifySdkManager) {
+      const trackedByWingify = await WingifyHitMapper.trackIfWingifyEvent(
+        this.visitor,
+        wingifySdkManager,
+        hit
+      );
+      if (trackedByWingify) {
+        return;
+      }
+    }
+
+    await this.prepareAndSendHit(hit);
+  }
+
+  private getWingifySdkManager(): WingifySdkManager | undefined {
+    const wingifyDecisionManager = this.configManager.wingifyDecisionManager as WingifyDecisionManager | undefined;
+    return wingifyDecisionManager?.getSdkManager();
   }
 
   private async getHit(hit: IHit): Promise<HitAbstract|null> {

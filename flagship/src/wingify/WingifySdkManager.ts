@@ -9,6 +9,7 @@ export class WingifySdkManager implements ISdkManager {
   private logManager: IFlagshipConfig['logManager'];
   private vwoClient: any;
   private featureKeys: string[] = [];
+  private eventKeys: Set<string> = new Set();
 
   constructor(wingifyOptions: IWingifyOptions, logManager?: IFlagshipConfig['logManager']) {
     this.wingifyOptions = wingifyOptions;
@@ -31,24 +32,11 @@ export class WingifySdkManager implements ISdkManager {
         ...restOptions // Spread all other provided VWO options (pollInterval, storage, etc)
       });
 
-      // Extract and cache feature keys from Wingify settings
+      // Extract and cache feature keys + event metric identifiers from Wingify settings
       try {
-        const settingsModel = (this.vwoClient as any).settings;
-        console.log('[WingifySdkManager] vwoClient.settings type:', typeof settingsModel, settingsModel?.constructor?.name);
-
-        let features: any[] = [];
-        if (settingsModel && typeof settingsModel.getFeatures === 'function') {
-          features = settingsModel.getFeatures() || [];
-          this.featureKeys = features.map((f: any) => typeof f.getKey === 'function' ? f.getKey() : f.key).filter(Boolean);
-        } else if (settingsModel && Array.isArray(settingsModel.features)) {
-          features = settingsModel.features;
-          this.featureKeys = features.map((f: any) => f.key).filter(Boolean);
-        } else {
-          console.log('[WingifySdkManager] Settings keys:', settingsModel ? Object.keys(settingsModel) : 'null');
-        }
-        console.log('[WingifySdkManager] Discovered feature keys:', this.featureKeys);
+        this.extractSettingsKeys((this.vwoClient as any).settings);
       } catch (e) {
-        console.error('[WingifySdkManager] Failed to extract feature keys:', e);
+        console.error('[WingifySdkManager] Failed to extract Wingify settings keys:', e);
       }
     } catch (error: any) {
       console.error('[WingifySdkManager] Actual error from dynamic import:', error);
@@ -91,6 +79,64 @@ export class WingifySdkManager implements ISdkManager {
   public resetSdk(): void {
     this.vwoClient = undefined;
     this.featureKeys = [];
+    this.eventKeys.clear();
+  }
+
+  private extractSettingsKeys(settingsModel: any): void {
+    if (!settingsModel) {
+      return;
+    }
+
+    console.log('[WingifySdkManager] vwoClient.settings type:', typeof settingsModel, settingsModel?.constructor?.name);
+
+    let features: any[] = [];
+    if (typeof settingsModel.getFeatures === 'function') {
+      features = settingsModel.getFeatures() || [];
+      this.featureKeys = features.map((f: any) => typeof f.getKey === 'function' ? f.getKey() : f.key).filter(Boolean);
+    } else if (Array.isArray(settingsModel.features)) {
+      features = settingsModel.features;
+      this.featureKeys = features.map((f: any) => f.key).filter(Boolean);
+    } else {
+      console.log('[WingifySdkManager] Settings keys:', Object.keys(settingsModel));
+    }
+
+    this.eventKeys.clear();
+    for (const feature of features) {
+      this.collectMetricIdentifiers(feature);
+    }
+
+    const holdouts = typeof settingsModel.getHoldouts === 'function'
+      ? settingsModel.getHoldouts()
+      : settingsModel.holdouts;
+
+    if (Array.isArray(holdouts)) {
+      for (const holdout of holdouts) {
+        this.collectMetricIdentifiers(holdout);
+      }
+    }
+
+    console.log('[WingifySdkManager] Discovered feature keys:', this.featureKeys);
+    console.log('[WingifySdkManager] Discovered event keys:', Array.from(this.eventKeys));
+  }
+
+  private collectMetricIdentifiers(model: any): void {
+    const metrics = typeof model.getMetrics === 'function'
+      ? model.getMetrics()
+      : model.metrics || model.m || [];
+
+    if (!Array.isArray(metrics)) {
+      return;
+    }
+
+    for (const metric of metrics) {
+      const identifier = typeof metric.getIdentifier === 'function'
+        ? metric.getIdentifier()
+        : metric.identifier || metric.key;
+
+      if (identifier) {
+        this.eventKeys.add(String(identifier));
+      }
+    }
   }
 
   public getVwoClient(): any {
@@ -99,5 +145,13 @@ export class WingifySdkManager implements ISdkManager {
 
   public getFeatureKeys(): string[] {
     return this.featureKeys;
+  }
+
+  public getEventKeys(): string[] {
+    return Array.from(this.eventKeys);
+  }
+
+  public isWingifyEvent(eventName: string): boolean {
+    return this.eventKeys.has(eventName);
   }
 }
