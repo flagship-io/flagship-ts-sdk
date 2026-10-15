@@ -7,11 +7,18 @@ import { WingifyHitMapper } from './WingifyHitMapper';
 
 export class WingifyStrategy extends DefaultStrategy {
   /**
-   * Overrides sendActivate to prevent AB Tasty's double tracking for Wingify campaigns.
-   * Wingify tracks activation when evaluating the flag (in WingifyDecisionManager via getFlag).
+   * Overrides sendActivate for Wingify-only mode.
+   * Prefer DefaultStrategy path in dual-engine mode (key-aware exposeResult).
    */
-  protected async sendActivate(_flagDto: FlagDTO, _defaultValue?: unknown): Promise<void> {
-    // No-op: do not send activate to AB Tasty tracking manager when in Wingify mode.
+  protected async sendActivate(flagDto: FlagDTO, _defaultValue?: unknown): Promise<void> {
+    if (this.visitor.wingifyFlagsData?.has(flagDto.key)) {
+      const wingifyFlag = this.visitor.wingifyFlagInstances?.get(flagDto.key);
+      if (wingifyFlag && typeof wingifyFlag.exposeResult === 'function') {
+        await wingifyFlag.exposeResult();
+      }
+      return;
+    }
+    // Non-Wingify flags: no-op in WingifyStrategy (AB Tasty activate suppressed in this strategy).
   }
 
   public async sendHit(hit: IHit | HitAbstract): Promise<void> {

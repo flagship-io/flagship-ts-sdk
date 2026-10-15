@@ -4,6 +4,7 @@ import { IFlagshipConfig } from '../config/IFlagshipConfig';
 import { ITrackingManager } from '../api/ITrackingManager';
 import { VisitorAbstract } from '../visitor/VisitorAbstract';
 import { CampaignDTO } from '../types';
+import { logError } from '../utils/utils';
 import { WingifySdkManager } from './WingifySdkManager';
 import { WingifyContextMapper } from './WingifyContextMapper';
 
@@ -33,36 +34,39 @@ export class WingifyDecisionManager extends DecisionManager {
       return null;
     }
 
-    const featureKeys = this.sdkManager.getFeatureKeys();
     const wingifyContext = WingifyContextMapper.mapContext(visitor);
     const campaigns: CampaignDTO[] = [];
 
-    // Evaluate each Wingify feature
-    for (const featureKey of featureKeys) {
-      try {
-        const flag = await vwoClient.getFlag(featureKey, wingifyContext);
-        
-        // Check if flag is enabled and get variables
-        const isEnabled = flag.isEnabled();
-        const variables = flag.getVariables();
-        
-        // Flatten variables into modifications  
+    // Clear previous Wingify Flag instances for this visitor before re-fetching.
+    visitor.wingifyFlagInstances = new Map();
+
+    try {
+      // fetchFlags does not send variationShown; exposure is deferred to getValue / visitorExposed.
+      // null evaluates every feature in the current Wingify settings.
+      const flagsByKey: Record<string, any> = await vwoClient.fetchFlags(null, wingifyContext);
+
+      for (const featureKey of Object.keys(flagsByKey)) {
+        const flag = flagsByKey[featureKey];
+        if (!flag) {
+          continue;
+        }
+
+        // Keep Flag instance so exposeResult() can send the deferred impression stash later.
+        visitor.wingifyFlagInstances.set(featureKey, flag);
+
+        const isEnabled = typeof flag.isEnabled === 'function' ? flag.isEnabled() : false;
+        const variables = typeof flag.getVariables === 'function' ? flag.getVariables() : [];
+
         const modificationsValue: Record<string, any> = {};
-        
-        // Store the entire variables map under the feature key
-        // so that visitor.getFlag('checkoutFlow').getValue() works
+
         if (variables && variables.length > 0) {
-          // All variables are stored flat for individual variable access
           variables.forEach((variable: any) => {
             modificationsValue[variable.key] = variable.value;
           });
         } else if (isEnabled) {
-          // fallback if just a simple flag toggle
           modificationsValue[featureKey] = true;
         }
 
-        // Always push the campaign keyed by the feature key itself
-        // so that getFlag('checkoutFlow') finds it in wingifyFlagsData
         campaigns.push({
           id: featureKey,
           variationGroupId: featureKey,
@@ -72,19 +76,18 @@ export class WingifyDecisionManager extends DecisionManager {
             modifications: {
               type: 'FLAG',
               value: {
-                [featureKey]: Object.keys(modificationsValue).length > 0 ? modificationsValue : isEnabled // Feature key payload e.g., getFlag('checkoutFlow')
+                [featureKey]: Object.keys(modificationsValue).length > 0 ? modificationsValue : isEnabled
               }
             }
           }
         });
-      } catch (error) {
-        if (this.config.logManager) {
-          this.config.logManager.error(
-            `Error evaluating Wingify flag ${featureKey}: ${error instanceof Error ? error.message : String(error)}`,
-            'WingifyDecisionManager'
-          );
-        }
       }
+    } catch (error) {
+      logError(
+        this.config,
+        `Error evaluating Wingify flags: ${error instanceof Error ? error.message : String(error)}`,
+        'WingifyDecisionManager'
+      );
     }
 
     return campaigns;

@@ -3,6 +3,7 @@ import { Event } from '../hit/Event';
 import { Transaction } from '../hit/Transaction';
 import { HitType } from '../enum/HitType';
 import { IHit } from '../types';
+import { logError } from '../utils/utils';
 import { VisitorAbstract } from '../visitor/VisitorAbstract';
 import { WingifyContextMapper } from './WingifyContextMapper';
 import { WingifySdkManager } from './WingifySdkManager';
@@ -46,7 +47,8 @@ export class WingifyHitMapper {
       await vwoClient.trackEvent(eventName, wingifyContext, eventProperties);
       return true;
     } catch (error) {
-      visitor.config.logManager?.error(
+      logError(
+        visitor.config,
         `Error tracking Wingify event '${eventName}': ${error instanceof Error ? error.message : String(error)}`,
         'WingifyHitMapper'
       );

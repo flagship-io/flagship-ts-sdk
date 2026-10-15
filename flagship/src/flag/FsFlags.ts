@@ -5,6 +5,7 @@ import { VisitorDelegate } from '../visitor/index';
 import { FSFlagMetadata } from './FSFlagMetadata';
 import { IFSFlag } from './IFSFlag';
 import { forceVariation } from './forceVariation';
+import { logWarning } from '../utils/utils';
 
 export class FSFlag implements IFSFlag {
   private _visitor?:VisitorDelegate;
@@ -84,19 +85,21 @@ export class FSFlag implements IFSFlag {
   }
 
   getValue<T>(arg1: string | T, arg2?: boolean | T, arg3: boolean = true): T extends null ? unknown : T {
+    type ReturnValue = T extends null ? unknown : T;
     let variableKey: string | undefined;
     let defaultValue: T;
     let visitorExposed = true;
 
-    // Check if it's the overloaded Wingify-style signature: getValue(variableKey, defaultValue, visitorExposed?)
-    if (typeof arg1 === 'string' && arguments.length >= 2 && typeof arg2 !== 'boolean') {
+    // Wingify-style signature: getValue(variableKey, defaultValue, visitorExposed?).
+    // An explicit `undefined` second argument keeps the AB Tasty meaning (visitorExposed not set).
+    if (typeof arg1 === 'string' && arguments.length >= 2 && typeof arg2 !== 'boolean' && arg2 !== undefined) {
       variableKey = arg1;
       defaultValue = arg2 as T;
       if (typeof arg3 === 'boolean') {
         visitorExposed = arg3;
       }
     } else {
-      // Standard AB Tasty signature: getValue(defaultValue, visitorExposed?)
+      // AB Tasty signature: getValue(defaultValue, visitorExposed?)
       defaultValue = arg1 as T;
       if (typeof arg2 === 'boolean') {
         visitorExposed = arg2;
@@ -107,9 +110,10 @@ export class FSFlag implements IFSFlag {
     this.hasGetValueBeenCalled = true;
 
     if (!this._visitor) {
-      return defaultValue as T extends null ? unknown : T;
+      return defaultValue as ReturnValue;
     }
 
+    const isWingifyKey = this._visitor.wingifyFlagsData.has(this._key);
     const flagsMap = this.getFlagsMap();
     const flagDTO = flagsMap?.get(this._key);
     const forcedFlagDTO = forceVariation({
@@ -122,48 +126,52 @@ export class FSFlag implements IFSFlag {
 
     this._visitor.sendExposedVariation(flag);
 
-    // If the underlying flag is a Wingify Feature Object, we must pass null as the defaultValue to
-    // DefaultStrategy to bypass the `hasSameType` strict check. Otherwise it compares the Feature Object
-    // against the variable's default value (e.g. string) and wrongly returns the default value.
-    const isFeatureObject = flag?.value !== null && typeof flag?.value === 'object' && !Array.isArray(flag?.value);
+    const value = flag?.value;
+    const isObjectValue = value !== null && typeof value === 'object' && !Array.isArray(value);
 
-    let resolvedValue = this._visitor.getFlagValue({
+    // AB Tasty keys, and Wingify features without variables (plain on/off), keep the standard behaviour.
+    if (variableKey === undefined && (!isWingifyKey || !isObjectValue)) {
+      return this._visitor.getFlagValue({
+        key: this._key,
+        defaultValue,
+        flag,
+        visitorExposed
+      });
+    }
+
+    // The flag value is an object of variables, so the type check against defaultValue is skipped (null default).
+    const variables = this._visitor.getFlagValue({
       key: this._key,
-      defaultValue: isFeatureObject ? null : defaultValue,
+      defaultValue: null,
       flag,
       visitorExposed
     });
 
-    // WINGIFY FEATURE RESOLUTION
-    // If the resolved value is a JSON object (a Wingify feature with nested variables)
-    if (resolvedValue !== null && typeof resolvedValue === 'object' && !Array.isArray(resolvedValue)) {
-      if (variableKey) {
-        // Method B Override: visitor.getFlag('checkoutFlow').getValue('cta_text', 'buy-now')
-        return (resolvedValue as any)[variableKey] ?? defaultValue;
-      } else {
-        // Only 1 argument was passed (defaultValue), meaning no specific variableKey was requested.
-        const keys = Object.keys(resolvedValue);
-        
-        if (keys.length > 1) {
-          // If the feature has multiple variables, log a warning and return the fallback.
-          if (this._visitor?.config?.logManager) {
-            this._visitor.config.logManager.warning(
-              `Wingify feature '${this._key}' contains multiple variables (${keys.join(', ')}). Please specify a variable key using .getValue('variableKey', defaultValue). Returning default value instead.`,
-              'FSFlag.getValue'
-            );
-          }
-          return defaultValue as T extends null ? unknown : T;
-        } else if (keys.length === 1) {
-          // If it only has 1 variable, safely return it to ensure a frictionless experience.
-          return (resolvedValue as any)[keys[0]];
-        }
-        
-        // If the Wingify object is completely empty, just return the default value.
-        return defaultValue as T extends null ? unknown : T;
-      }
+    if (!isObjectValue || variables === null || typeof variables !== 'object' || Array.isArray(variables)) {
+      return defaultValue as ReturnValue;
     }
 
-    return resolvedValue as T extends null ? unknown : T;
+    const variablesMap = variables as Record<string, unknown>;
+
+    // e.g. visitor.getFlag('checkoutFlow').getValue('cta_text', 'buy-now')
+    if (variableKey !== undefined) {
+      return (variablesMap[variableKey] ?? defaultValue) as ReturnValue;
+    }
+
+    const keys = Object.keys(variablesMap);
+    if (keys.length === 1) {
+      return variablesMap[keys[0]] as ReturnValue;
+    }
+
+    if (keys.length > 1) {
+      logWarning(
+        this._visitor.config,
+        `Wingify feature '${this._key}' contains multiple variables (${keys.join(', ')}). Please specify a variable key using .getValue('variableKey', defaultValue). Returning default value instead.`,
+        'FSFlag.getValue'
+      );
+    }
+
+    return defaultValue as ReturnValue;
   }
 
   get status(): FSFlagStatus {

@@ -41,7 +41,7 @@ import { IPage,
   IItem,
   ITransaction } from '../hit/index';
 import { primitive, IHit, FlagDTO, IFSFlagMetadata, TroubleshootingLabel, VisitorVariations, CampaignDTO } from '../types';
-import { deepEqual, errorFormat, hasSameType, logDebug, logDebugSprintf, logError, logErrorSprintf, logInfoSprintf, logWarningSprintf, sprintf } from '../utils/utils';
+import { deepEqual, errorFormat, hasSameType, logDebug, logDebugSprintf, logError, logErrorSprintf, logInfoSprintf, logWarning, logWarningSprintf, sprintf } from '../utils/utils';
 import { StrategyAbstract } from './StrategyAbstract';
 import { FLAGSHIP_CLIENT, FLAGSHIP_CONTEXT, FLAGSHIP_VERSION, FLAGSHIP_VISITOR } from '../enum/FlagshipContext';
 import { VisitorDelegate } from './index';
@@ -187,6 +187,37 @@ export class DefaultStrategy extends StrategyAbstract {
   }
 
   protected async sendActivate(flagDto: FlagDTO, defaultValue?: unknown):Promise<void> {
+    // Wingify-owned flags: defer exposure via Flag.exposeResult() (fetchFlags stash).
+    // Never send synthetic Wingify assignments to AB Tasty /activate.
+    if (this.visitor.wingifyFlagsData?.has(flagDto.key)) {
+      const wingifyFlag = this.visitor.wingifyFlagInstances?.get(flagDto.key);
+      if (wingifyFlag && typeof wingifyFlag.exposeResult === 'function') {
+        try {
+          const exposed = await wingifyFlag.exposeResult();
+          if (!exposed) {
+            logWarning(
+              this.config,
+              `Wingify exposeResult() for '${flagDto.key}' sent nothing (empty/already-sent stash).`,
+              'DefaultStrategy.sendActivate'
+            );
+          }
+        } catch (error) {
+          logError(
+            this.config,
+            `Error exposing Wingify flag '${flagDto.key}': ${error instanceof Error ? error.message : String(error)}`,
+            'DefaultStrategy.sendActivate'
+          );
+        }
+      } else {
+        logWarning(
+          this.config,
+          `Wingify flag '${flagDto.key}' has no Flag.exposeResult() instance; variationShown was not sent.`,
+          'DefaultStrategy.sendActivate'
+        );
+      }
+      return;
+    }
+
     const activateHit:ActivateConstructorParam = {
       variationGroupId: flagDto.variationGroupId,
       variationId: flagDto.variationId,
@@ -265,13 +296,22 @@ export class DefaultStrategy extends StrategyAbstract {
 
     const wingifySdkManager = this.getWingifySdkManager();
     if (wingifySdkManager) {
-      const trackedByWingify = await WingifyHitMapper.trackIfWingifyEvent(
-        this.visitor,
-        wingifySdkManager,
-        hit
-      );
-      if (trackedByWingify) {
-        return;
+      try {
+        const trackedByWingify = await WingifyHitMapper.trackIfWingifyEvent(
+          this.visitor,
+          wingifySdkManager,
+          hit
+        );
+        if (trackedByWingify) {
+          return;
+        }
+      } catch (error) {
+        // Any Wingify-side failure falls back to the AB Tasty hit path below.
+        logError(
+          this.config,
+          `Error routing hit to Wingify: ${error instanceof Error ? error.message : String(error)}`,
+          'DefaultStrategy.sendHit'
+        );
       }
     }
 
@@ -742,6 +782,7 @@ export class DefaultStrategy extends StrategyAbstract {
           // Fallback gracefully if Wingify fetch fails
           this.visitor.wingifyCampaigns = [];
           this.visitor.wingifyFlagsData = new Map();
+          this.visitor.wingifyFlagInstances = new Map();
         }
       }
 
@@ -808,14 +849,17 @@ export class DefaultStrategy extends StrategyAbstract {
     }
 
     if (defaultValue !== null && defaultValue !== undefined && flag.value !== null && !hasSameType(flag.value, defaultValue)) {
-      logWarningSprintf(
-        this.visitor.config,
-        FLAG_VISITOR_EXPOSED,
-        USER_EXPOSED_CAST_ERROR, this.visitor.visitorId, key
-      );
+      // Wingify feature objects are nested JSON; skip AB Tasty type check for those keys.
+      if (!this.visitor.wingifyFlagsData?.has(key)) {
+        logWarningSprintf(
+          this.visitor.config,
+          FLAG_VISITOR_EXPOSED,
+          USER_EXPOSED_CAST_ERROR, this.visitor.visitorId, key
+        );
 
-      this.sendFlagTroubleshooting(TroubleshootingLabel.VISITOR_EXPOSED_TYPE_WARNING, key, defaultValue);
-      return;
+        this.sendFlagTroubleshooting(TroubleshootingLabel.VISITOR_EXPOSED_TYPE_WARNING, key, defaultValue);
+        return;
+      }
     }
 
     await this.sendActivate(flag, defaultValue);

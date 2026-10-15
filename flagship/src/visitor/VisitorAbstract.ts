@@ -30,6 +30,10 @@ export abstract class VisitorAbstract extends EventEmitter implements IVisitor {
   protected _context!: Record<string, primitive>;
   protected _flags!: Map<string, FlagDTO>;
   public wingifyFlagsData!: Map<string, FlagDTO>;
+  /**
+   * Wingify Flag instances from fetchFlags (hold deferred impression stash for exposeResult).
+   */
+  public wingifyFlagInstances!: Map<string, { exposeResult?: () => Promise<boolean> }>;
   protected _configManager!: IConfigManager;
   protected _campaigns!: CampaignDTO[];
   public wingifyCampaigns!: CampaignDTO[];
@@ -168,6 +172,7 @@ export abstract class VisitorAbstract extends EventEmitter implements IVisitor {
     this.wingifyCampaigns = [];
     this._flags = new Map();
     this.wingifyFlagsData = new Map();
+    this.wingifyFlagInstances = new Map();
     this._visitorProfileCache = visitorProfileCache;
   }
 
@@ -341,6 +346,7 @@ export abstract class VisitorAbstract extends EventEmitter implements IVisitor {
   protected setInitialFlags(flags?: SerializedFlagMetadata[], strategy?: StrategyAbstract): void {
     this._flags = new Map<string, FlagDTO>();
     this.wingifyFlagsData = new Map<string, FlagDTO>();
+    this.wingifyFlagInstances = new Map();
     this.campaigns = [];
     this.wingifyCampaigns = [];
     if (!Array.isArray(flags)) {

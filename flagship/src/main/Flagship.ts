@@ -211,7 +211,7 @@ export class Flagship {
     let wingifyDecisionManager: DecisionManager | undefined;
 
     if (wingifyOptions?.accountId && wingifyOptions?.sdkKey) {
-      wingifySdkManager = new WingifySdkManager(wingifyOptions, sdkConfig.logManager);
+      wingifySdkManager = new WingifySdkManager(wingifyOptions, sdkConfig);
       wingifyDecisionManager = new WingifyDecisionManager({
           httpClient,
           config: sdkConfig,
@@ -343,7 +343,8 @@ export class Flagship {
       } catch (wingifyError: any) {
         // Log a descriptive warning and disable Wingify gracefully.
         // The AB Tasty SDK will continue to initialize and work normally.
-        sdkConfig.logManager?.warning(
+        logWarning(
+          sdkConfig,
           `[Flagship SDK] Wingify integration is disabled.\n${wingifyError?.message ?? String(wingifyError)}`,
           'WingifySdkManager'
         );
@@ -442,7 +443,13 @@ export class Flagship {
    * When called, it will batch and send all hits that are in the pool before the application is closed
    */
   public static async close(): Promise<void> {
-    await this._instance?.configManager?.trackingManager?.sendBatch();
+    const configManager = this._instance?.configManager;
+    const wingifyDecisionManager = configManager?.wingifyDecisionManager as WingifyDecisionManager | undefined;
+
+    await Promise.all([
+      configManager?.trackingManager?.sendBatch(),
+      wingifyDecisionManager?.getSdkManager().flushEvents()
+    ]);
   }
 
   /**
