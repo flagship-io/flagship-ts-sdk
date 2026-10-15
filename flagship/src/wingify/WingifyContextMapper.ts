@@ -9,7 +9,10 @@ export class WingifyContextMapper {
   public static mapContext(visitor: VisitorAbstract): Record<string, any> {
     const vwoContext: Record<string, any> = {
       id: visitor.visitorId,
-      customVariables: { ...visitor.context }
+      customVariables: { ...visitor.context },
+      // Wingify treats a missing hasConsented as consented; Flagship treats it as not consented,
+      // so always send an explicit value.
+      hasConsented: visitor.hasConsented === true
     };
 
     // 1. Map standard AB Tasty context properties to VWO Context properties

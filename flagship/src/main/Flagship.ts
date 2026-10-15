@@ -482,7 +482,7 @@ export class Flagship {
    * @param params - The parameters for creating the new Visitor.
    * @returns A new Visitor instance.
    */
-  public static newVisitor({ visitorId, context, isAuthenticated, hasConsented, initialCampaigns, initialFlagsData, shouldSaveInstance, onFlagsStatusChanged }: NewVisitor): Visitor {
+  public static newVisitor({ visitorId, context, isAuthenticated, hasConsented, initialCampaigns, initialFlagsData, shouldSaveInstance, onFlagsStatusChanged, wingifyUserContext }: NewVisitor): Visitor {
     const saveInstance = shouldSaveInstance ?? isBrowser();
     const flagship = this.getInstance();
 
@@ -516,6 +516,7 @@ export class Flagship {
       initialCampaigns,
       initialFlagsData,
       onFlagsStatusChanged,
+      wingifyUserContext,
       emotionAi,
       visitorProfileCache,
       monitoringData: {
