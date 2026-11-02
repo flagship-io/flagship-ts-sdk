@@ -90,9 +90,47 @@ export class FSFlag implements IFSFlag {
     let defaultValue: T;
     let visitorExposed = true;
 
-    // Wingify-style signature: getValue(variableKey, defaultValue, visitorExposed?).
-    // An explicit `undefined` second argument keeps the AB Tasty meaning (visitorExposed not set).
-    if (typeof arg1 === 'string' && arguments.length >= 2 && typeof arg2 !== 'boolean' && arg2 !== undefined) {
+    if (!this._visitor) {
+      // Without a visitor there is no Wingify ownership check; keep AB Tasty parsing.
+      if (typeof arg1 === 'string' && arguments.length >= 2 && typeof arg2 !== 'boolean' && arg2 !== undefined) {
+        defaultValue = arg2 as T;
+      } else {
+        defaultValue = arg1 as T;
+      }
+      this._defaultValue = defaultValue;
+      this.hasGetValueBeenCalled = true;
+      return defaultValue as ReturnValue;
+    }
+
+    const isWingifyKey = this._visitor.wingifyFlagsData.has(this._key);
+
+    const flagsMap = this.getFlagsMap();
+    const flagDTO = flagsMap?.get(this._key);
+    const forcedFlagDTO = forceVariation({
+      flagDTO,
+      config: this._visitor.config,
+      visitorVariationState: this._visitor.visitorVariationState
+    });
+    const flag = forcedFlagDTO || flagDTO;
+    const value = flag?.value;
+    const isObjectValue = value !== null && typeof value === 'object' && !Array.isArray(value);
+    const variablesMap = isObjectValue ? (value as Record<string, unknown>) : undefined;
+
+    // Wingify-style: getValue(variableKey, defaultValue, visitorExposed?).
+    // A boolean 2nd arg is ambiguous with AB Tasty getValue(default, visitorExposed).
+    // Prefer Wingify when the string is an actual variable key, or a 3rd arg is present.
+    // An explicit `undefined` 2nd arg keeps the AB Tasty meaning.
+    const isWingifyVariableRead =
+      typeof arg1 === 'string' &&
+      arguments.length >= 2 &&
+      arg2 !== undefined &&
+      (
+        typeof arg2 !== 'boolean' ||
+        arguments.length >= 3 ||
+        (isWingifyKey && !!variablesMap && Object.prototype.hasOwnProperty.call(variablesMap, arg1))
+      );
+
+    if (isWingifyVariableRead) {
       variableKey = arg1;
       defaultValue = arg2 as T;
       if (typeof arg3 === 'boolean') {
@@ -109,25 +147,18 @@ export class FSFlag implements IFSFlag {
     this._defaultValue = defaultValue;
     this.hasGetValueBeenCalled = true;
 
-    if (!this._visitor) {
+    // "" and " " are not variable names. Treat them as a missing name so the caller gets a warning
+    // and the default, instead of a silent lookup miss.
+    if (isWingifyKey && variableKey !== undefined && variableKey.trim() === '') {
+      logWarning(
+        this._visitor.config,
+        `Wingify feature '${this._key}' was read with an empty variable key. Please specify a variable key using .getValue('variableKey', defaultValue). Returning default value instead.`,
+        'FSFlag.getValue'
+      );
       return defaultValue as ReturnValue;
     }
 
-    const isWingifyKey = this._visitor.wingifyFlagsData.has(this._key);
-    const flagsMap = this.getFlagsMap();
-    const flagDTO = flagsMap?.get(this._key);
-    const forcedFlagDTO = forceVariation({
-      flagDTO,
-      config: this._visitor.config,
-      visitorVariationState: this._visitor.visitorVariationState
-    });
-
-    const flag = forcedFlagDTO || flagDTO;
-
     this._visitor.sendExposedVariation(flag);
-
-    const value = flag?.value;
-    const isObjectValue = value !== null && typeof value === 'object' && !Array.isArray(value);
 
     // AB Tasty keys, and Wingify features without variables (plain on/off), keep the standard behaviour.
     if (variableKey === undefined && (!isWingifyKey || !isObjectValue)) {
@@ -151,16 +182,16 @@ export class FSFlag implements IFSFlag {
       return defaultValue as ReturnValue;
     }
 
-    const variablesMap = variables as Record<string, unknown>;
+    const resolvedVariables = variables as Record<string, unknown>;
 
     // e.g. visitor.getFlag('checkoutFlow').getValue('cta_text', 'buy-now')
     if (variableKey !== undefined) {
-      return (variablesMap[variableKey] ?? defaultValue) as ReturnValue;
+      return (resolvedVariables[variableKey] ?? defaultValue) as ReturnValue;
     }
 
-    const keys = Object.keys(variablesMap);
+    const keys = Object.keys(resolvedVariables);
     if (keys.length === 1) {
-      return variablesMap[keys[0]] as ReturnValue;
+      return resolvedVariables[keys[0]] as ReturnValue;
     }
 
     if (keys.length > 1) {
