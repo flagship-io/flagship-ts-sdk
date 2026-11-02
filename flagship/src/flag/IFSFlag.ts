@@ -15,7 +15,7 @@ export interface IFSFlag {
      * @returns The value of the specific variable, or the default value.
      */
     getValue<T>(variableKey: string, defaultValue: T, visitorExposed?: boolean): (T extends null ? unknown : T);
-    
+
     /**
      * Returns the value of the flag.
      * If the flag exists and the type of the default value matches the flag type value.

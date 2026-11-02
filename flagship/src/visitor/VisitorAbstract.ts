@@ -23,7 +23,7 @@ import { IEmotionAI } from '../emotionAI/IEmotionAI';
 import { IVisitorEvent } from '../emotionAI/hit/IVisitorEvent';
 import { IPageView } from '../emotionAI/hit/IPageView';
 import { type UsageHit } from '../hit/UsageHit';
-import { WingifyStrategy } from '../wingify/WingifyStrategy';
+//import { WingifyStrategy } from '../wingify/WingifyStrategy';
 
 export abstract class VisitorAbstract extends EventEmitter implements IVisitor {
   protected _visitorId!: string;

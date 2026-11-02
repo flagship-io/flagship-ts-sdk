@@ -213,11 +213,11 @@ export class Flagship {
     if (wingifyOptions?.accountId && wingifyOptions?.sdkKey) {
       wingifySdkManager = new WingifySdkManager(wingifyOptions, sdkConfig);
       wingifyDecisionManager = new WingifyDecisionManager({
-          httpClient,
-          config: sdkConfig,
-          trackingManager,
-          flagshipInstanceId: this.instanceId,
-          sdkManager: wingifySdkManager as WingifySdkManager
+        httpClient,
+        config: sdkConfig,
+        trackingManager,
+        flagshipInstanceId: this.instanceId,
+        sdkManager: wingifySdkManager as WingifySdkManager
       });
     }
 

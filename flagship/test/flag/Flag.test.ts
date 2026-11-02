@@ -206,7 +206,10 @@ describe('test Flag', () => {
           stringVar: 'abc',
           intVar: 1,
           boolVar: true,
-          jsonVar: { isEnabled: true, testVar: 1 }
+          jsonVar: {
+            isEnabled: true,
+            testVar: 1
+          }
         }
       });
       const wingifyFlag = new FSFlag({

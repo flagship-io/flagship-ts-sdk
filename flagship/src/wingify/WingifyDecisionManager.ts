@@ -75,9 +75,7 @@ export class WingifyDecisionManager extends DecisionManager {
             id: `${featureKey}_variation`,
             modifications: {
               type: 'FLAG',
-              value: {
-                [featureKey]: Object.keys(modificationsValue).length > 0 ? modificationsValue : isEnabled
-              }
+              value: { [featureKey]: Object.keys(modificationsValue).length > 0 ? modificationsValue : isEnabled }
             }
           }
         });

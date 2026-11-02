@@ -18,7 +18,7 @@ export class FSFlag implements IFSFlag {
     this._key = key;
     this._visitor = visitor;
   }
-
+  // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
   private getFlagsMap() {
     if (!this._visitor) return undefined;
     // Wingify-priority: if the key exists in wingifyFlagsData, use it; otherwise fall back to AB Tasty
@@ -83,7 +83,7 @@ export class FSFlag implements IFSFlag {
       hasGetValueBeenCalled: this.hasGetValueBeenCalled
     });
   }
-
+  // eslint-disable-next-line complexity
   getValue<T>(arg1: string | T, arg2?: boolean | T, arg3: boolean = true): T extends null ? unknown : T {
     type ReturnValue = T extends null ? unknown : T;
     let variableKey: string | undefined;

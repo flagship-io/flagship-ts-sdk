@@ -11,7 +11,11 @@ describe('WingifyContextMapper', () => {
   it('maps wingifyUserContext passed to Flagship.newVisitor into the Wingify context', () => {
     const visitor = Flagship.newVisitor({
       visitorId: 'visitor-1',
-      context: { plan: 'premium', userAgent: 'test-agent', ipAddress: '1.1.1.1' },
+      context: {
+        plan: 'premium',
+        userAgent: 'test-agent',
+        ipAddress: '1.1.1.1'
+      },
       hasConsented: true,
       wingifyUserContext: {
         bucketingSeed: 'company-abc',
@@ -37,7 +41,10 @@ describe('WingifyContextMapper', () => {
   });
 
   it('sends hasConsented false when Flagship consent is false or omitted', () => {
-    const notConsented = Flagship.newVisitor({ visitorId: 'visitor-2', hasConsented: false });
+    const notConsented = Flagship.newVisitor({
+      visitorId: 'visitor-2',
+      hasConsented: false
+    });
     const omitted = Flagship.newVisitor({ visitorId: 'visitor-3' } as Parameters<typeof Flagship.newVisitor>[0]);
 
     expect(WingifyContextMapper.mapContext(getVisitorDelegate(notConsented)).hasConsented).toBe(false);
@@ -45,7 +52,10 @@ describe('WingifyContextMapper', () => {
   });
 
   it('omits Wingify-only fields when wingifyUserContext is not provided', () => {
-    const visitor = Flagship.newVisitor({ visitorId: 'visitor-4', hasConsented: true });
+    const visitor = Flagship.newVisitor({
+      visitorId: 'visitor-4',
+      hasConsented: true
+    });
     const wingifyContext = WingifyContextMapper.mapContext(getVisitorDelegate(visitor));
 
     expect(wingifyContext).not.toHaveProperty('bucketingSeed');

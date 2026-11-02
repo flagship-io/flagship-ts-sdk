@@ -31,9 +31,7 @@ export class WingifySdkManager implements ISdkManager {
       this.vwoClient = await wingifySdk.init({
         accountId,
         sdkKey,
-        logger: {
-          level: wingifySdk.LogLevelEnum.INFO
-        },
+        logger: { level: wingifySdk.LogLevelEnum.INFO },
         ...restOptions // Spread all other provided VWO options (pollInterval, storage, etc)
       } as Parameters<typeof wingifySdk.init>[0]);
 

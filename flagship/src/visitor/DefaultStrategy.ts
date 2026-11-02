@@ -194,6 +194,7 @@ export class DefaultStrategy extends StrategyAbstract {
       if (wingifyFlag && typeof wingifyFlag.exposeResult === 'function') {
         try {
           const exposed = await wingifyFlag.exposeResult();
+          // eslint-disable-next-line max-depth
           if (!exposed) {
             logWarning(
               this.config,
@@ -778,7 +779,7 @@ export class DefaultStrategy extends StrategyAbstract {
           const wingifyCampaigns = await this.configManager.wingifyDecisionManager.getCampaignsAsync(this.visitor);
           this.visitor.wingifyCampaigns = wingifyCampaigns || [];
           this.visitor.wingifyFlagsData = this.extractFlags(this.visitor.wingifyCampaigns);
-        } catch (err) {
+        } catch {
           // Fallback gracefully if Wingify fetch fails
           this.visitor.wingifyCampaigns = [];
           this.visitor.wingifyFlagsData = new Map();
