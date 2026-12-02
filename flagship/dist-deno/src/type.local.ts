@@ -197,14 +197,14 @@ export type SdkInfoType = {
 };
 
 declare global {
-  // eslint-disable-next-line no-var
+
   var __abTastyOnQaAssistantReadyListener: (() => void) | undefined;
-    // eslint-disable-next-line no-var
+
   var __abTastyOnQAApplyForcedVariationListener: (() => void) | undefined;
-    // eslint-disable-next-line no-var
+
    var __abTastyOnTriggerRender__: ((arg:{forcedReFetchFlags:boolean})=>void)|undefined;
-    // eslint-disable-next-line no-var
+
   var __abTastyOnQaApplyForcedAllocationListener: (() => void) | undefined;
-    // eslint-disable-next-line no-var
+
   var __abTastyOnQaApplyForcedUnAllocationListener : (() => void) | undefined;
 }

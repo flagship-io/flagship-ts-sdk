@@ -1620,9 +1620,9 @@ __metadata:
     webpack-cli: "npm:^5.0.1"
     webpack-merge: "npm:^5.8.0"
     webpack-node-externals: "npm:^3.0.0"
-    wingify-fme-node-sdk: "npm:^1.60.0"
+    wingify-fme-node-sdk: "npm:^1.85.0"
   peerDependencies:
-    wingify-fme-node-sdk: ^1.60.0
+    wingify-fme-node-sdk: ^1.85.0
   peerDependenciesMeta:
     wingify-fme-node-sdk:
       optional: true
@@ -4775,10 +4775,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"graceful-fs@npm:^4.1.2, graceful-fs@npm:^4.2.11, graceful-fs@npm:^4.2.4, graceful-fs@npm:^4.2.6, graceful-fs@npm:^4.2.9":
+"graceful-fs@npm:^4.1.2, graceful-fs@npm:^4.2.11, graceful-fs@npm:^4.2.4, graceful-fs@npm:^4.2.9":
   version: 4.2.11
   resolution: "graceful-fs@npm:4.2.11"
   checksum: 10c0/386d011a553e02bc594ac2ca0bd6d9e4c22d7fa8cfbfc448a6d148c59ea881b092db9dbe3547ae4b88e55f1b01f7c4a2ecc53b310c042793e63aa44cf6c257f2
+  languageName: node
+  linkType: hard
+
+"graceful-fs@npm:^4.2.6":
+  version: 4.2.12
+  resolution: "graceful-fs@npm:4.2.12"
+  checksum: 10c0/a4e2ccd9fe7ed384ed0d466363028978c1b1537f0719db826dfa6a850abd8fc418596f14d9a9609f830ba8137df3da1acc1132a6afd635d8633fbe53530c3e6d
   languageName: node
   linkType: hard
 
@@ -7170,7 +7177,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"semver@npm:^7.3.5, semver@npm:^7.5.3, semver@npm:^7.5.4, semver@npm:^7.7.3, semver@npm:^7.8.0":
+"semver@npm:^7.3.5":
+  version: 7.8.6
+  resolution: "semver@npm:7.8.6"
+  bin:
+    semver: bin/semver.js
+  checksum: 10c0/bf0a4d16eb067e5391323649e46b4a268644d7f8ee88e37c7668d35e861ec145b6e7df576d898007fc0d9a2cedcbc33f71460aa3bbea18eedfa5af58c064d7fe
+  languageName: node
+  linkType: hard
+
+"semver@npm:^7.5.3, semver@npm:^7.5.4, semver@npm:^7.7.3, semver@npm:^7.8.0":
   version: 7.8.5
   resolution: "semver@npm:7.8.5"
   bin:
@@ -7500,15 +7516,15 @@ __metadata:
   linkType: hard
 
 "tar@npm:^7.5.7":
-  version: 7.5.22
-  resolution: "tar@npm:7.5.22"
+  version: 7.5.24
+  resolution: "tar@npm:7.5.24"
   dependencies:
     "@isaacs/fs-minipass": "npm:^4.0.0"
     chownr: "npm:^3.0.0"
     minipass: "npm:^7.1.2"
     minizlib: "npm:^3.1.0"
     yallist: "npm:^5.0.0"
-  checksum: 10c0/1311f6be85a8157ac4c9147bae43e13923d2a1aae15e4aa1bd5239e4e03d2cf53cfe103dde7f35832fbb4c938b042856bc8e9a0afd29abd05e2d1608788c4fea
+  checksum: 10c0/6e9b955e6af05fdabf0400cd166f45795c7595657906a9afb1a86fe94a491936e1a7c1d068ec9ab8145db0fea66f0294db0a23f2e0183124d110df450f154275
   languageName: node
   linkType: hard
 
@@ -7823,9 +7839,9 @@ __metadata:
   linkType: hard
 
 "undici@npm:^8.4.1":
-  version: 8.12.3
-  resolution: "undici@npm:8.12.3"
-  checksum: 10c0/714919e62b4160eea195fb35c7f5c4907235741e47bfde8a014ac58f6d24df13434e23400d7f48e2c455fd2b259d27f07fce514f04a5b4e99936ba62cbc4bb71
+  version: 8.14.0
+  resolution: "undici@npm:8.14.0"
+  checksum: 10c0/dac88ed300cffff8ed7ad14c7607668b89e87594dee4362a6d936b0764fad4ac63607a7b77b0f2758c66be6094aa3ce567f2162478f9fbf5ccf47b8f8e447e84
   languageName: node
   linkType: hard
 
@@ -8187,26 +8203,26 @@ __metadata:
   languageName: node
   linkType: hard
 
-"wingify-fme-node-sdk@npm:^1.60.0":
-  version: 1.60.0
-  resolution: "wingify-fme-node-sdk@npm:1.60.0"
+"wingify-fme-node-sdk@npm:^1.85.0":
+  version: 1.90.1
+  resolution: "wingify-fme-node-sdk@npm:1.90.1"
   dependencies:
     murmurhash: "npm:^2.0.1"
     node-fetch: "npm:^3.3.2"
     superstruct: "npm:^0.14.x"
     uuid: "npm:^9.0.1"
-    wingify-fme-sdk-log-messages: "npm:^2.0.0"
+    wingify-fme-sdk-log-messages: "npm:^2.5.0"
   dependenciesMeta:
     node-fetch:
       optional: true
-  checksum: 10c0/75526755774529ffbb3ddc69eddcdc00bb993e069d7440a7ded1a3b87a890e27f9f9cd58429333284ca4d4b22a89f3fcef2d567ab2f9f4c49d789efea9a72393
+  checksum: 10c0/61ca2e54c8cbc1b02ad75a3c0681b09399fab18034d5545c28582f9babc19287d2090d0c590e731e45dbb29c55a6651d478ca53ed344dc0d6b700d08e46ed873
   languageName: node
   linkType: hard
 
-"wingify-fme-sdk-log-messages@npm:^2.0.0":
-  version: 2.0.0
-  resolution: "wingify-fme-sdk-log-messages@npm:2.0.0"
-  checksum: 10c0/65ceb3d044a36b5d01854188a6f73b4abff3872d53a5e94e601e70a3e1830fdf431dc68ba442ed37d066f7117f61638412cc7681dd5e662c86e043cde63bb533
+"wingify-fme-sdk-log-messages@npm:^2.5.0":
+  version: 2.5.0
+  resolution: "wingify-fme-sdk-log-messages@npm:2.5.0"
+  checksum: 10c0/97a4743560283fe24eceac169ab80ffe8692b035f79b86e524a3873799d35497bf50a2e807f9eaa9655191613107ab56399a22fe7906697f11ad4faa235edfc3
   languageName: node
   linkType: hard
 

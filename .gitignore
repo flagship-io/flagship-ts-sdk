@@ -19,3 +19,4 @@ ariane.mock.json
 demo/**/*
 flagship/.yarn/install-state.gz
 flagship/test/qaAssistant/TEST_PLAN.md
+sample-app

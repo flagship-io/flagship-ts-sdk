@@ -4,11 +4,14 @@ import { EAIConfig } from '../type.local';
 import { BucketingDTO } from '../types';
 import { logError } from '../utils/utils';
 import { IWingifyOptions } from './IWingifyOptions';
+import { loadWingifySdk } from './wingifySdkImporter';
 
 export class WingifySdkManager implements ISdkManager {
   private wingifyOptions: IWingifyOptions;
   private config: IFlagshipConfig;
   private vwoClient: any;
+  /** Set while wingify-fme-node-sdk init() is in flight (e.g. React Strict Mode overlapping start). */
+  private wingifyClientInitPromise?: Promise<void>;
   private eventKeys: Set<string> = new Set();
   /**
    * The vwoClient.settings object eventKeys were built from. Wingify replaces this object
@@ -22,9 +25,20 @@ export class WingifySdkManager implements ISdkManager {
   }
 
   public async initSdk(): Promise<void> {
+    const initPromise = this.createWingifyClient();
+    this.wingifyClientInitPromise = initPromise;
     try {
-      // Dynamically import Wingify SDK
-      const wingifySdk = await import('wingify-fme-node-sdk');
+      await initPromise;
+    } finally {
+      if (this.wingifyClientInitPromise === initPromise) {
+        this.wingifyClientInitPromise = undefined;
+      }
+    }
+  }
+
+  private async createWingifyClient(): Promise<void> {
+    try {
+      const wingifySdk = await loadWingifySdk();
 
       const { accountId, sdkKey, ...restOptions } = this.wingifyOptions;
 
@@ -71,10 +85,71 @@ export class WingifySdkManager implements ISdkManager {
     return undefined; // Not applicable
   }
 
-  public resetSdk(): void {
+  /**
+   * Clears metric routing state and drops the client reference held by this manager.
+   */
+  private clearWingifyIntegrationState(): void {
     this.vwoClient = undefined;
     this.eventKeys.clear();
     this.eventKeysSource = undefined;
+  }
+
+  /**
+   * Fully stops the Wingify client before Flagship re-initialize.
+   * Awaits in-flight init and shutdown so polling cannot overlap the next init
+   * (required for React Strict Mode / overlapping Flagship.start() calls).
+   * Not used from Flagship.close() — close() remains flush-only.
+   */
+  public async disposeForReinitialize(): Promise<void> {
+    const pendingInit = this.wingifyClientInitPromise;
+    if (pendingInit) {
+      try {
+        await pendingInit;
+      } catch {
+        // Init may have failed; still attempt shutdown if a client was partially created.
+      }
+    }
+
+    const vwoClientToShutdown = this.vwoClient;
+    this.clearWingifyIntegrationState();
+
+    if (!vwoClientToShutdown || typeof vwoClientToShutdown.shutdown !== 'function') {
+      return;
+    }
+
+    try {
+      await vwoClientToShutdown.shutdown();
+    } catch (error: unknown) {
+      logError(
+        this.config,
+        `Error shutting down Wingify client during SDK reset: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        'WingifySdkManager'
+      );
+    }
+  }
+
+  /**
+   * ISdkManager hook; prefer disposeForReinitialize() from Flagship.initializeSdk when async teardown is possible.
+   */
+  public resetSdk(): void {
+    const vwoClientToShutdown = this.vwoClient;
+    this.clearWingifyIntegrationState();
+
+    if (!vwoClientToShutdown || typeof vwoClientToShutdown.shutdown !== 'function') {
+      return;
+    }
+
+    void vwoClientToShutdown.shutdown().catch((error: unknown) => {
+      logError(
+        this.config,
+        `Error shutting down Wingify client during SDK reset: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        'WingifySdkManager'
+      );
+    });
   }
 
   /**

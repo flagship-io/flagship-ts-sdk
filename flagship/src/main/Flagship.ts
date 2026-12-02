@@ -61,6 +61,8 @@ export class Flagship {
   private instanceId: string;
   private lastInitializationTimestamp!: string;
   private _sdkManager: ISdkManager | undefined;
+  /** Serializes overlapping Flagship.start() / initializeSdk passes (e.g. React Strict Mode). */
+  private _sdkInitializationTask: Promise<void> = Promise.resolve();
   private static visitorProfile: string | null;
   private static onSaveVisitorProfile: (visitorProfile: string) => void;
   private _sdkApi?: SdkApi;
@@ -302,7 +304,28 @@ export class Flagship {
   }
 
   private async initializeSdk(sdkConfig: IFlagshipConfig, wingifyOptions?: IWingifyOptions): Promise<void> {
+    const runInitializationPass = (): Promise<void> =>
+      this.runInitializeSdkPass(sdkConfig, wingifyOptions);
+
+    // Second start() must wait for the first pass and must shut down Wingify before creating another client.
+    this._sdkInitializationTask = this._sdkInitializationTask
+      .then(runInitializationPass, runInitializationPass);
+
+    return this._sdkInitializationTask;
+  }
+
+  private async runInitializeSdkPass(
+    sdkConfig: IFlagshipConfig,
+    wingifyOptions?: IWingifyOptions
+  ): Promise<void> {
     this.setStatus(FSSdkStatus.SDK_INITIALIZING);
+
+    const previousWingifyDecisionManager = this.configManager
+      ?.wingifyDecisionManager as WingifyDecisionManager | undefined;
+    const previousWingifySdkManager = previousWingifyDecisionManager?.getSdkManager();
+    if (previousWingifySdkManager) {
+      await previousWingifySdkManager.disposeForReinitialize();
+    }
 
     this._sdkManager?.resetSdk();
 
@@ -354,7 +377,6 @@ export class Flagship {
     }
 
     await Promise.all(initPromises);
-
 
     this.setStatus(FSSdkStatus.SDK_INITIALIZED);
   }

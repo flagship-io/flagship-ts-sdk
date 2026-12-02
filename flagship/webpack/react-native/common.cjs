@@ -1,9 +1,20 @@
  
+const path = require('path')
+
 const { merge } = require('webpack-merge')
  
 const common = require('../webpack.common.cjs')
  
 const webpack = require('webpack')
+
+const wingifyImporter = path.resolve(
+  __dirname,
+  '../../src/wingify/wingifySdkImporter.ts',
+)
+const wingifyImporterRN = path.resolve(
+  __dirname,
+  '../../src/wingify/wingifySdkImporter.react-native.ts',
+)
 
 module.exports = () =>
   merge(common(), {
@@ -13,7 +24,8 @@ module.exports = () =>
         '../emotionAI/EmotionAI': '../emotionAI/EmotionAI.node.native',
         '../visitor/VisitorProfileCache.node':
           '../visitor/VisitorProfileCache.react-native',
-        '../emotionAI/EmotionAI.node': '../emotionAI/EmotionAI.react-native'
+        '../emotionAI/EmotionAI.node': '../emotionAI/EmotionAI.react-native',
+        [wingifyImporter]: wingifyImporterRN,
       }
     },
     plugins: [
