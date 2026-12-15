@@ -50,7 +50,9 @@ module.exports = {
       }
     }),
   ],
-  external: ['events'],
+  // Keep Wingify as a runtime import so bundlers (Vite) can resolve the ESM browser entry.
+  // Inlining the UMD client build breaks in ESM (`this` / global is undefined).
+  external: ['events', 'wingify-fme-node-sdk'],
   treeshake: {
     moduleSideEffects: false,
     propertyReadSideEffects: false,

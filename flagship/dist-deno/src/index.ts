@@ -16,6 +16,7 @@ export {
 } from './enum/index.ts';
 export * from './enum/FlagshipContext.ts';
 export * from './types.ts';
+export type { IWingifyOptions } from './wingify/IWingifyOptions.ts';
 export { Visitor } from './visitor/index.ts';
 export type { IVisitorCacheImplementation } from './cache/IVisitorCacheImplementation.ts';
 export type { IHitCacheImplementation } from './cache/IHitCacheImplementation.ts';

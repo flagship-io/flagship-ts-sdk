@@ -44,6 +44,9 @@ import { SharedActionTracking } from '../sharedFeature/SharedActionTracking.ts';
 import { SdkApi } from '../sdkApi/v1/SdkApi.ts';
 import { FlagshipGlobal, VisitorVariationState } from '../type.local.ts';
 import { launchQaAssistant as launchQaAssistantMobile } from '../qaAssistant/mobile/index.ts';
+import { WingifySdkManager } from '../wingify/WingifySdkManager.ts';
+import { WingifyDecisionManager } from '../wingify/WingifyDecisionManager.ts';
+import { IWingifyOptions } from '../wingify/IWingifyOptions.ts';
 
 /**
  * The `Flagship` class represents the SDK. It facilitates the initialization process and creation of new visitors
@@ -58,6 +61,8 @@ export class Flagship {
   private instanceId: string;
   private lastInitializationTimestamp!: string;
   private _sdkManager: ISdkManager | undefined;
+  /** Serializes overlapping Flagship.start() / initializeSdk passes (e.g. React Strict Mode). */
+  private _sdkInitializationTask: Promise<void> = Promise.resolve();
   private static visitorProfile: string | null;
   private static onSaveVisitorProfile: (visitorProfile: string) => void;
   private _sdkApi?: SdkApi;
@@ -201,9 +206,24 @@ export class Flagship {
   private createManagers(
     httpClient: HttpClient,
     sdkConfig: IFlagshipConfig,
-    trackingManager: ITrackingManager
-  ): { sdkManager: ISdkManager; decisionManager: DecisionManager } {
+    trackingManager: ITrackingManager,
+    wingifyOptions?: IWingifyOptions
+  ): { sdkManager: ISdkManager; decisionManager: DecisionManager; wingifyDecisionManager?: DecisionManager; wingifySdkManager?: ISdkManager } {
     let sdkManager: ISdkManager;
+    let wingifySdkManager: ISdkManager | undefined;
+    let wingifyDecisionManager: DecisionManager | undefined;
+
+    if (wingifyOptions?.accountId && wingifyOptions?.sdkKey) {
+      wingifySdkManager = new WingifySdkManager(wingifyOptions, sdkConfig);
+      wingifyDecisionManager = new WingifyDecisionManager({
+        httpClient,
+        config: sdkConfig,
+        trackingManager,
+        flagshipInstanceId: this.instanceId,
+        sdkManager: wingifySdkManager as WingifySdkManager
+      });
+    }
+
     switch (sdkConfig.decisionMode) {
       case DecisionMode.BUCKETING:
         sdkManager = new BucketingSdkManager({
@@ -221,7 +241,9 @@ export class Flagship {
             sdkManager,
             trackingManager,
             flagshipInstanceId: this.instanceId
-          })
+          }),
+          wingifyDecisionManager,
+          wingifySdkManager
         };
       case DecisionMode.BUCKETING_EDGE:
         sdkManager = new EdgeSdkManager({
@@ -239,7 +261,9 @@ export class Flagship {
             sdkManager,
             trackingManager,
             flagshipInstanceId: this.instanceId
-          })
+          }),
+          wingifyDecisionManager,
+          wingifySdkManager
         };
       default:
         sdkManager = new ApiSdkManager({
@@ -255,7 +279,9 @@ export class Flagship {
             httpClient,
             config: sdkConfig,
             flagshipInstanceId: this.instanceId
-          })
+          }),
+          wingifyDecisionManager,
+          wingifySdkManager
         };
     }
   }
@@ -278,8 +304,29 @@ export class Flagship {
     }
   }
 
-  private async initializeSdk(sdkConfig: IFlagshipConfig): Promise<void> {
+  private async initializeSdk(sdkConfig: IFlagshipConfig, wingifyOptions?: IWingifyOptions): Promise<void> {
+    const runInitializationPass = (): Promise<void> =>
+      this.runInitializeSdkPass(sdkConfig, wingifyOptions);
+
+    // Second start() must wait for the first pass and must shut down Wingify before creating another client.
+    this._sdkInitializationTask = this._sdkInitializationTask
+      .then(runInitializationPass, runInitializationPass);
+
+    return this._sdkInitializationTask;
+  }
+
+  private async runInitializeSdkPass(
+    sdkConfig: IFlagshipConfig,
+    wingifyOptions?: IWingifyOptions
+  ): Promise<void> {
     this.setStatus(FSSdkStatus.SDK_INITIALIZING);
+
+    const previousWingifyDecisionManager = this.configManager
+      ?.wingifyDecisionManager as WingifyDecisionManager | undefined;
+    const previousWingifySdkManager = previousWingifyDecisionManager?.getSdkManager();
+    if (previousWingifySdkManager) {
+      await previousWingifySdkManager.disposeForReinitialize();
+    }
 
     this._sdkManager?.resetSdk();
 
@@ -295,7 +342,7 @@ export class Flagship {
     const trackingManager = this.configManager?.trackingManager || new TrackingManager(httpClient, sdkConfig,
       this.instanceId, sharedActionTracking);
 
-    const { sdkManager, decisionManager } = this.createManagers(httpClient, sdkConfig, trackingManager);
+    const { sdkManager, decisionManager, wingifyDecisionManager, wingifySdkManager } = this.createManagers(httpClient, sdkConfig, trackingManager, wingifyOptions);
 
     this._sdkManager = sdkManager;
 
@@ -303,8 +350,34 @@ export class Flagship {
     decisionManager.flagshipInstanceId = this.instanceId;
 
     this.configManager = new ConfigManager(sdkConfig, decisionManager, trackingManager, sharedActionTracking);
+    if (wingifyDecisionManager) {
+      this.configManager.wingifyDecisionManager = wingifyDecisionManager;
+    }
 
-    await this._sdkManager?.initSdk();
+    const initPromises: Promise<void>[] = [];
+    if (this._sdkManager) {
+      initPromises.push(this._sdkManager.initSdk());
+    }
+
+    // Initialize Wingify SDK separately so that a missing optional peer dependency
+    // does not crash the entire AB Tasty SDK initialization.
+    if (wingifySdkManager) {
+      try {
+        await wingifySdkManager.initSdk();
+      } catch (wingifyError: any) {
+        // Log a descriptive warning and disable Wingify gracefully.
+        // The AB Tasty SDK will continue to initialize and work normally.
+        logWarning(
+          sdkConfig,
+          `[Flagship SDK] Wingify integration is disabled.\n${wingifyError?.message ?? String(wingifyError)}`,
+          'WingifySdkManager'
+        );
+        // Remove the wingify decision manager so the SDK won't try to call VWO APIs
+        this.configManager.wingifyDecisionManager = undefined;
+      }
+    }
+
+    await Promise.all(initPromises);
 
     this.setStatus(FSSdkStatus.SDK_INITIALIZED);
   }
@@ -318,7 +391,8 @@ export class Flagship {
   public static async start(
     envId: string,
     apiKey: string,
-    config?: IDecisionApiConfig | IBucketingConfig | IEdgeConfig
+    config?: IDecisionApiConfig | IBucketingConfig | IEdgeConfig,
+    wingifyOptions?: IWingifyOptions
   ): Promise<Flagship> {
     const flagship = this.getInstance();
 
@@ -352,7 +426,7 @@ export class Flagship {
       }
     }
 
-    await flagship.initializeSdk(localConfig);
+    await flagship.initializeSdk(localConfig, wingifyOptions);
 
     logInfo(
       localConfig,
@@ -392,7 +466,13 @@ export class Flagship {
    * When called, it will batch and send all hits that are in the pool before the application is closed
    */
   public static async close(): Promise<void> {
-    await this.getInstance().configManager?.trackingManager?.sendBatch();
+    const configManager = this.getInstance().configManager;
+    const wingifyDecisionManager = configManager?.wingifyDecisionManager as WingifyDecisionManager | undefined;
+
+    await Promise.all([
+      configManager?.trackingManager?.sendBatch(),
+      wingifyDecisionManager?.getSdkManager().flushEvents()
+    ]);
   }
 
   /**
@@ -425,7 +505,7 @@ export class Flagship {
    * @param params - The parameters for creating the new Visitor.
    * @returns A new Visitor instance.
    */
-  public static newVisitor({ visitorId, context, isAuthenticated, hasConsented, initialCampaigns, initialFlagsData, shouldSaveInstance, onFlagsStatusChanged }: NewVisitor): Visitor {
+  public static newVisitor({ visitorId, context, isAuthenticated, hasConsented, initialCampaigns, initialFlagsData, shouldSaveInstance, onFlagsStatusChanged, wingifyUserContext }: NewVisitor): Visitor {
     const saveInstance = shouldSaveInstance ?? isBrowser();
     const flagship = this.getInstance();
 
@@ -459,6 +539,7 @@ export class Flagship {
       initialCampaigns,
       initialFlagsData,
       onFlagsStatusChanged,
+      wingifyUserContext,
       emotionAi,
       visitorProfileCache,
       monitoringData: {

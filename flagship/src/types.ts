@@ -162,7 +162,22 @@ export type NewVisitor = {
    * @param reason - The reason for the status change.
    */
   onFlagsStatusChanged?: ({ status, reason }: FlagsStatus) => void;
+
+  /**
+   * Wingify-specific context parameters (like bucketingSeed) for this visitor.
+   */
+  wingifyUserContext?: IWingifyUserContext;
 };
+
+/**
+ * Defines Wingify specific context parameters that can be passed during Visitor creation.
+ */
+export interface IWingifyUserContext {
+  bucketingSeed?: string;
+  postSegmentationVariables?: string[];
+  variationTargetingVariables?: Record<string, any>;
+  sessionId?: number;
+}
 
 export type InternalHitType =
   | HitType
