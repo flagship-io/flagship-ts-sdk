@@ -49,7 +49,7 @@ import { WingifyDecisionManager } from '../wingify/WingifyDecisionManager.ts';
 import { IWingifyOptions } from '../wingify/IWingifyOptions.ts';
 
 /**
- * The `Flagship` class represents the SDK. It facilitates the initialization process and creation of new visitors.
+ * The `Flagship` class represents the SDK. It facilitates the initialization process and creation of new visitors
  */
 export class Flagship {
 
@@ -109,6 +109,7 @@ export class Flagship {
       const globalScope = globalThis as unknown as FlagshipGlobal;
 
       globalScope.__flagship_instance__ = globalScope.__flagship_instance__ || new this();
+      this._instance = globalScope.__flagship_instance__;
       return globalScope.__flagship_instance__;
     } else{
       if (!this._instance) {
@@ -465,7 +466,7 @@ export class Flagship {
    * When called, it will batch and send all hits that are in the pool before the application is closed
    */
   public static async close(): Promise<void> {
-    const configManager = this._instance?.configManager;
+    const configManager = this.getInstance().configManager;
     const wingifyDecisionManager = configManager?.wingifyDecisionManager as WingifyDecisionManager | undefined;
 
     await Promise.all([
