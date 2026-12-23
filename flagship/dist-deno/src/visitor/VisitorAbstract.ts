@@ -1,6 +1,6 @@
 import { PREDEFINED_CONTEXT_LOADED, PROCESS_NEW_VISITOR, VISITOR_CREATED, VISITOR_ID_FROM_AB_TASTY_TAG, VISITOR_ID_GENERATED, VISITOR_PROFILE_LOADED } from './../enum/FlagshipConstant.ts';
 import { IConfigManager, IFlagshipConfig } from '../config/index.ts';
-import { IHit, NewVisitor, primitive, VisitorCacheDTO, FlagDTO, IFSFlagMetadata, sdkInitialData, VisitorCacheStatus, FlagsStatus, SerializedFlagMetadata, CampaignDTO, VisitorVariations, EAIScore, VisitorProfile } from '../types.ts';
+import { IHit, NewVisitor, primitive, VisitorCacheDTO, FlagDTO, IFSFlagMetadata, sdkInitialData, VisitorCacheStatus, FlagsStatus, SerializedFlagMetadata, CampaignDTO, VisitorVariations, EAIScore, VisitorProfile, IWingifyUserContext } from '../types.ts';
 
 import { IVisitor } from './IVisitor.ts';
 import { FSSdkStatus, SDK_INFO, VISITOR_ID_ERROR } from '../enum/index.ts';
@@ -23,13 +23,20 @@ import { IEmotionAI } from '../emotionAI/IEmotionAI.ts';
 import { IVisitorEvent } from '../emotionAI/hit/IVisitorEvent.ts';
 import { IPageView } from '../emotionAI/hit/IPageView.ts';
 import { type UsageHit } from '../hit/UsageHit.ts';
+//import { WingifyStrategy } from '../wingify/WingifyStrategy.ts';
 
 export abstract class VisitorAbstract extends EventEmitter implements IVisitor {
   protected _visitorId!: string;
   protected _context!: Record<string, primitive>;
   protected _flags!: Map<string, FlagDTO>;
+  public wingifyFlagsData!: Map<string, FlagDTO>;
+  /**
+   * Wingify Flag instances from fetchFlags (hold deferred impression stash for exposeResult).
+   */
+  public wingifyFlagInstances!: Map<string, { exposeResult?: () => Promise<boolean> }>;
   protected _configManager!: IConfigManager;
   protected _campaigns!: CampaignDTO[];
+  public wingifyCampaigns!: CampaignDTO[];
   protected _hasConsented!: boolean;
   protected _anonymousId!: string | null;
   public deDuplicationCache!: Record<string, number>;
@@ -37,6 +44,7 @@ export abstract class VisitorAbstract extends EventEmitter implements IVisitor {
   public visitorCache?: VisitorCacheDTO;
   protected _exposedVariations!: Record<string, VisitorVariations>;
   protected _sendExposedVariationTimeoutId?: NodeJS.Timeout;
+  public wingifyUserContext?: IWingifyUserContext;
 
   private _instanceId!: string;
   private _traffic!: number;
@@ -160,7 +168,11 @@ export abstract class VisitorAbstract extends EventEmitter implements IVisitor {
     this.deDuplicationCache = {};
     this._context = {};
     this._configManager = configManager;
-    this.campaigns = [];
+    this._campaigns = [];
+    this.wingifyCampaigns = [];
+    this._flags = new Map();
+    this.wingifyFlagsData = new Map();
+    this.wingifyFlagInstances = new Map();
     this._visitorProfileCache = visitorProfileCache;
   }
 
@@ -232,9 +244,10 @@ export abstract class VisitorAbstract extends EventEmitter implements IVisitor {
     visitorProfileCache?: IVisitorProfileCache,
     visitorVariationState?: VisitorVariationState
   }) {
-    const { visitorId, context, isAuthenticated, hasConsented, initialFlagsData, initialCampaigns, onFlagsStatusChanged: onFetchFlagsStatusChanged } = param;
+    const { visitorId, context, isAuthenticated, hasConsented, initialFlagsData, initialCampaigns, onFlagsStatusChanged: onFetchFlagsStatusChanged, wingifyUserContext } = param;
     super();
     this._visitorVariationState = param.visitorVariationState || {};
+    this.wingifyUserContext = wingifyUserContext;
     this.initBaseProperties(param);
 
 
@@ -332,6 +345,10 @@ export abstract class VisitorAbstract extends EventEmitter implements IVisitor {
 
   protected setInitialFlags(flags?: SerializedFlagMetadata[], strategy?: StrategyAbstract): void {
     this._flags = new Map<string, FlagDTO>();
+    this.wingifyFlagsData = new Map<string, FlagDTO>();
+    this.wingifyFlagInstances = new Map();
+    this.campaigns = [];
+    this.wingifyCampaigns = [];
     if (!Array.isArray(flags)) {
       return;
     }

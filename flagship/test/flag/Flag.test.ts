@@ -196,6 +196,44 @@ describe('test Flag', () => {
       });
     });
 
+    it('warns and returns the default when a Wingify variable key is blank', () => {
+      const warning = jest.spyOn(logManager, 'warning').mockImplementation(() => undefined);
+      const featureKey = 'feature_Flag_1792126215307';
+      visitorDelegate.wingifyFlagsData.set(featureKey, {
+        ...flagDto,
+        key: featureKey,
+        value: {
+          stringVar: 'abc',
+          intVar: 1,
+          boolVar: true,
+          jsonVar: {
+            isEnabled: true,
+            testVar: 1
+          }
+        }
+      });
+      const wingifyFlag = new FSFlag({
+        key: featureKey,
+        visitor: visitorDelegate
+      });
+      getFlagValue.mockClear();
+
+      expect(wingifyFlag.getValue('', 'dDValue', false)).toBe('dDValue');
+      expect(wingifyFlag.getValue(' ', 'dDValue', false)).toBe('dDValue');
+      expect(wingifyFlag.getValue('   ', 'dDValue', false)).toBe('dDValue');
+      expect(warning).toHaveBeenCalledTimes(3);
+      expect(getFlagValue).not.toHaveBeenCalled();
+
+      expect(wingifyFlag.getValue('stringVar', 'dDValue', false)).toBe('abc');
+      expect(wingifyFlag.getValue('dDValue', false)).toBe('dDValue');
+      // Boolean defaults must not be parsed as visitorExposed when the key is a Wingify variable.
+      expect(wingifyFlag.getValue('boolVar', false)).toBe(true);
+      expect(wingifyFlag.getValue('boolVar', false, false)).toBe(true);
+
+      visitorDelegate.wingifyFlagsData.delete(featureKey);
+      warning.mockRestore();
+    });
+
     it('test forced flag value', () => {
       forceVariationSpy.mockReturnValue(forcedFlagDto);
       const value = flag.getValue('defaultValue');

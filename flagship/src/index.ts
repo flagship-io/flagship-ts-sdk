@@ -16,6 +16,7 @@ export {
 } from './enum/index';
 export * from './enum/FlagshipContext';
 export * from './types';
+export type { IWingifyOptions } from './wingify/IWingifyOptions';
 export { Visitor } from './visitor/index';
 export type { IVisitorCacheImplementation } from './cache/IVisitorCacheImplementation';
 export type { IHitCacheImplementation } from './cache/IHitCacheImplementation';
