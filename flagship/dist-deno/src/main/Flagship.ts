@@ -315,21 +315,16 @@ export class Flagship {
     return this._sdkInitializationTask;
   }
 
-  private async runInitializeSdkPass(
-    sdkConfig: IFlagshipConfig,
-    wingifyOptions?: IWingifyOptions
-  ): Promise<void> {
-    this.setStatus(FSSdkStatus.SDK_INITIALIZING);
-
+  private async disposePreviousWingifySdk(): Promise<void> {
     const previousWingifyDecisionManager = this.configManager
       ?.wingifyDecisionManager as WingifyDecisionManager | undefined;
     const previousWingifySdkManager = previousWingifyDecisionManager?.getSdkManager();
     if (previousWingifySdkManager) {
       await previousWingifySdkManager.disposeForReinitialize();
     }
+  }
 
-    this._sdkManager?.resetSdk();
-
+  private ensureSharedActionTracking(sdkConfig: IFlagshipConfig): ISharedActionTracking | undefined {
     let sharedActionTracking = this.configManager?.sharedActionTracking;
     if (__fsWebpackIsBrowser__) {
       if (!sharedActionTracking && isBrowser()) {
@@ -337,6 +332,44 @@ export class Flagship {
         this.buildSdkApi(sharedActionTracking, sdkConfig);
       }
     }
+    return sharedActionTracking;
+  }
+
+  private async initWingifySdkIfPresent(
+    sdkConfig: IFlagshipConfig,
+    wingifySdkManager?: ISdkManager
+  ): Promise<void> {
+    // Initialize Wingify SDK separately so that a missing optional peer dependency
+    // does not crash the entire AB Tasty SDK initialization.
+    if (!wingifySdkManager) {
+      return;
+    }
+
+    try {
+      await wingifySdkManager.initSdk();
+    } catch (wingifyError: any) {
+      // Log a descriptive warning and disable Wingify gracefully.
+      // The AB Tasty SDK will continue to initialize and work normally.
+      logWarning(
+        sdkConfig,
+        `[Flagship SDK] Wingify integration is disabled.\n${wingifyError?.message ?? String(wingifyError)}`,
+        'WingifySdkManager'
+      );
+      // Remove the wingify decision manager so the SDK won't try to call VWO APIs
+      this.configManager.wingifyDecisionManager = undefined;
+    }
+  }
+
+  private async runInitializeSdkPass(
+    sdkConfig: IFlagshipConfig,
+    wingifyOptions?: IWingifyOptions
+  ): Promise<void> {
+    this.setStatus(FSSdkStatus.SDK_INITIALIZING);
+
+    await this.disposePreviousWingifySdk();
+    this._sdkManager?.resetSdk();
+
+    const sharedActionTracking = this.ensureSharedActionTracking(sdkConfig);
 
     const httpClient = new HttpClient();
     const trackingManager = this.configManager?.trackingManager || new TrackingManager(httpClient, sdkConfig,
@@ -359,23 +392,7 @@ export class Flagship {
       initPromises.push(this._sdkManager.initSdk());
     }
 
-    // Initialize Wingify SDK separately so that a missing optional peer dependency
-    // does not crash the entire AB Tasty SDK initialization.
-    if (wingifySdkManager) {
-      try {
-        await wingifySdkManager.initSdk();
-      } catch (wingifyError: any) {
-        // Log a descriptive warning and disable Wingify gracefully.
-        // The AB Tasty SDK will continue to initialize and work normally.
-        logWarning(
-          sdkConfig,
-          `[Flagship SDK] Wingify integration is disabled.\n${wingifyError?.message ?? String(wingifyError)}`,
-          'WingifySdkManager'
-        );
-        // Remove the wingify decision manager so the SDK won't try to call VWO APIs
-        this.configManager.wingifyDecisionManager = undefined;
-      }
-    }
+    await this.initWingifySdkIfPresent(sdkConfig, wingifySdkManager);
 
     await Promise.all(initPromises);
 
