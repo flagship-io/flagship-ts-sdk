@@ -2,5 +2,5 @@
 export function loadWingifySdk(): Promise<typeof import('wingify-fme-node-sdk')> {
   return import('./wingifyFmeSdkReactNative.cjs') as Promise<
     typeof import('wingify-fme-node-sdk')
-  >
+  >;
 }
